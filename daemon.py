@@ -167,7 +167,7 @@ def build_plan(uid, c=None, w=None, now=None, force_sticker=False, rng=None):
 
 def _attach_sticker(plan, c, rng=None):
     """只发鲸鱼娘系可爱图（池子在 library/whale，审过才进）。挑不到就不发。"""
-    chosen = stickers.pick(plan["emotion"])
+    chosen = stickers.pick(plan["emotion"], text=" ".join(plan["texts"]))
     if not chosen:
         plan["sticker"] = None
         log("表情池里没有合适的图，这一轮不发图")

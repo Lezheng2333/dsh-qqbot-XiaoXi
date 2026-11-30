@@ -84,17 +84,18 @@ python3 people.py name 老王 老王      # 改名 + 称呼
 
 爸爸说了：只发鲸鱼/鲸鱼娘系的可爱图，暴走漫画那种"猥琐大汉"一张都不要。
 
-- 可发池子只有一个：`library/whale/`（`index.json` 记情绪标签），现在是 37 张
-  透明底卡通鲸鱼贴纸，全部人工看过、无水印；
-- `stickers.py pick 撒娇` 只会从这个池子里挑；池子里没有合适的就不发图，绝不外抓；
-- 想补充：`stickers.py fetch 6` 用「鲸鱼娘」等关键词搜图，**只进 `library/candidate/`**，
-  等人（或 AI）看过、`stickers.py add <图> <情绪>` 才进池子；
-- 旧的沙雕图全在 `library/trash/` 里（不会再被发出去）；
-- `stickers.py sheet` 生成审图拼图，`stickers.py curate` 体检池子（坏图剔除、池外图归档）。
+现在池子里是 **100 张社区鲸鱼娘贴纸**（蓝发、鳍耳、鲸鱼尾巴，chibi 画风，每张自带一个中文词：
+开心/委屈/困了/贴贴/想你了…），来源是 awesome-whale-girl 清单里的
+[`diwer/ai-biaoqingbao`](https://github.com/diwer/ai-biaoqingbao)（100 张 512px GIF，非商业 AI 辅助二创）。
 
-现在池子长这样（37 张，`docs/whale_pool.png`）：
+- 可发池只有 `library/whale/`（`index.json` 记 `emo` 情绪 + `label` 贴纸上的字），别的不读；
+- `stickers.py pick 撒娇` 按情绪挑；同情绪 4 小时内不重复；挑不到就不发图，绝不外抓；
+- 想继续加图：`stickers.py fetch 6` 用「鲸鱼娘」等关键词只搜到 `library/candidate/`，
+  人工看过再 `stickers.py add <图> <情绪>` 才能进池子；
+- 旧的沙雕图全在 `library/trash/`（不会再发出去）；
+- `stickers.py sheet` 生成审图拼图，`stickers.py curate` 体检池子。
 
-![鲸鱼娘表情池](docs/whale_pool.png)
+> 素材版权归原作者，仅本地自用（非商业）；仓库里不包含这些图片，只记来源。
 
 ## 她能直接写自己的文件夹
 
