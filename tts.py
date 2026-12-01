@@ -41,7 +41,7 @@ def clean(text):
     return text[:80]
 
 
-def params_for(mood, jitter=True):
+def params_for(mood, jitter=False):
     m = mood_mod.snapshot() if mood is None else None
     key = mood or (m["mood"] if m else "黏人")
     voice, rate, pitch = mood_mod.VOICE.get(key, mood_mod.VOICE["黏人"])
@@ -77,7 +77,7 @@ def _say(text, out_m4a):
     return os.path.getsize(out_m4a) > 1000
 
 
-def speak(text, mood=None, use_cache=True, jitter=True):
+def speak(text, mood=None, use_cache=True, jitter=False):
     """合成一句，返回音频路径；全失败返回 None。"""
     text = clean(text)
     if not text:

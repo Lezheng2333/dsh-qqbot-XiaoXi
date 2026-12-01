@@ -52,6 +52,36 @@ QUERIES = [
 
 EMOTIONS = ["鲸鱼", "开心", "撒娇", "委屈", "小别扭", "困", "夸", "疑惑", "哭", "吃醋"]
 
+# 场景 -> 触发词 + 该场景下最对味的贴纸词
+SCENES = {
+    "早安": {"kw": ("早", "起床", "醒了"), "labels": ("早安",)},
+    "晚安": {"kw": ("晚安", "睡了", "好梦", "熬夜", "困"), "labels": ("晚安", "困了", "充电中")},
+    "吃饭": {"kw": ("吃", "饭", "饿", "外卖", "宵夜", "火锅"), "labels": ("开饭啦", "干饭人", "饿了", "先吃一口")},
+    "工作": {"kw": ("上班", "加班", "开工", "开会", "忙", "项目", "干活"), "labels": ("上班了", "赶工中", "开会中", "摸鱼中", "不想上班", "发工资啦")},
+    "被夸": {"kw": ("厉害", "棒", "牛", "夸", "优秀"), "labels": ("点赞", "拿捏了", "得意", "偷笑", "恭喜")},
+    "道歉": {"kw": ("对不起", "抱歉", "错了", "原谅"), "labels": ("对不起", "求放过")},
+    "生气": {"kw": ("哼", "生气", "不理你", "讨厌", "过分"), "labels": ("生气", "不服气", "无语", "那咋了", "红温了", "绷不住了")},
+    "想念": {"kw": ("想你", "想你", "好久", "见面", "抱", "贴"), "labels": ("想你了", "贴贴", "抱抱", "亲亲", "摸摸头")},
+    "安慰": {"kw": ("累", "难过", "烦", "委屈", "压力", "崩"), "labels": ("别难过", "有我在", "辛苦了", "摸摸头")},
+    "开心": {"kw": ("哈哈", "开心", "好耶", "太好了", "笑"), "labels": ("哈哈哈", "笑死", "好家伙", "开心", "满血复活")},
+    "疑惑": {"kw": ("什么", "为什么", "怎么", "真的", "不会吧"), "labels": ("疑惑", "真的假的", "啊这", "离谱", "CPU烧了")},
+    "震惊": {"kw": ("天啊", "竟然", "居然"), "labels": ("震惊", "离谱")},
+    "认同": {"kw": ("好的", "行", "可以", "收到", "明白", "没问题"), "labels": ("好的", "收到", "明白", "没问题", "安排了")},
+}
+
+
+def scene_of(text):
+    """这句属于什么场景（按关键词，取命中最早/最具体的）。"""
+    if not text:
+        return None
+    best = None
+    for name, rule in SCENES.items():
+        hits = sum(1 for k in rule["kw"] if k in text)
+        if hits and (best is None or hits > best[1]):
+            best = (name, hits)
+    return best[0] if best else None
+
+
 # 贴纸上的词 -> 什么话适合配它（按语义配，不是按单字撞）
 LABEL_HINTS = {
     "晚安": ["睡", "晚", "困", "熬夜", "休息"], "困了": ["困", "睡", "哈欠", "熬夜"],
@@ -157,7 +187,7 @@ def mark_sent(path):
         _mark_used(path)
 
 
-def pick(emotion=None, text=None, min_gap_min=240):
+def pick(emotion=None, text=None, scene=None, min_gap_min=240):
     """按"这句话"配贴纸：先全池按词意找，找不到再按情绪挑，最后随便一张。
 
     池子里每张贴纸自带一个中文词（"晚安""干饭人""害羞"），
@@ -173,6 +203,25 @@ def pick(emotion=None, text=None, min_gap_min=240):
     allc = pool()
     if not allc:
         return None
+
+    # ⓪ 按场景（早上就该配"早安"，加班配"赶工中"）
+    sc = scene or scene_of(text)
+    if sc and sc in SCENES:
+        want = set(SCENES[sc]["labels"])
+        sc_cands = [c for c in allc if c.get("label") in want]
+        if sc_cands:
+            # 场景内部再按字面挑一次（"加班"→赶工中，"真的假的"→真的假的）
+            if text:
+                scored = []
+                for c in sc_cands:
+                    hints = LABEL_HINTS.get(c.get("label") or "", [c.get("label") or ""])
+                    scored.append((max((len(k) for k in hints if k and k in text), default=0), c))
+                best = max(x[0] for x in scored)
+                if best > 0:
+                    sc_cands = [c for s2, c in scored if s2 == best]
+            chosen = random.choice(fresh(sc_cands))
+            _mark_used(chosen["path"])
+            return chosen
 
     # ① 按句意（全池）
     if text:

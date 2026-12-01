@@ -78,6 +78,20 @@ def gap_factor(state):
 
 
 UNPRESSURED = ("sea", "night", "weather")
+SLEEP_START = 23.5      # 23:30 睡
+SLEEP_END = 7.5         # 07:30 起
+
+
+def sleeping(now=None):
+    """她的作息：23:30~07:30 在睡觉（睡着时不发消息）。"""
+    now = now or dt.datetime.now()
+    h = now.hour + now.minute / 60.0
+    return h >= SLEEP_START or h < SLEEP_END
+
+
+def just_woke(now=None):
+    now = now or dt.datetime.now()
+    return 7.5 <= (now.hour + now.minute / 60.0) < 9.5
 
 
 def sea_day_due(uid, now=None):

@@ -32,6 +32,7 @@ dsh-qqbot XiaoXi/
 ├── transcripts.py         读 QQ 会话转录（多会话、按人归属）
 ├── rhythm.py              打字节奏（3.2 字/秒、走神、气泡间隔）
 ├── world.py               天气 / 节气 / 节日
+├── surface.py             "海面信号"：B站热门（免登录）+ 安全过滤
 ├── stickers.py            鲸鱼娘贴纸池（pick/fetch/curate）
 ├── tts.py                 语音（按心情换声线，失败回退 say）
 ├── compose.py             自制表情卡（已退役，留作工具）
@@ -39,6 +40,7 @@ dsh-qqbot XiaoXi/
 ├── recall.py              聊天里的"回忆"（她要跑的命令行）
 │
 ├── persona/
+│   ├── bible.md           角色一致性圣经（外形/口癖/动作/禁用词）
 │   ├── direct.md          私聊人设真身（{CORE} 占位符）
 │   └── group.md           群聊人设
 ├── docs/

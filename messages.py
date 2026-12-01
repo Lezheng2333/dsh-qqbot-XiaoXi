@@ -385,9 +385,15 @@ TOPIC_FOLLOWUP = {
 FACT_TPL = [
     "爸爸上次说「{x}」，现在怎么样啦",
     "小汐还记着「{x}」这件事呢",
+    "你之前说「{x}」，我一直记着",
+]
+# 跟"忙/累/项目"有关的事实才配"别太累了"
+FACT_TPL_WORK = [
+    "爸爸上次说「{x}」，现在怎么样啦",
     "那个「{x}」，别太累了呀",
     "「{x}」——进展顺不顺利呀",
 ]
+FACT_TPL_NEUTRAL = FACT_TPL
 QUOTE_TPL_RECENT = [
     "你刚说「{x}」，小汐一直在想这个",
     "「{x}」——刚说完我就记住了",
@@ -590,7 +596,7 @@ def emotion_for(mood, kinds=None, texts=None, rng=random):
 
 def compose(hour=None, facts=None, quotes=None, mood=None, world=None,
             avoid=None, rng=None, now=None, topic=None,
-            unpressured=False, life_day=False, dry=0):
+            unpressured=False, life_day=False, dry=0, surface=None):
     """生成一轮话术。
 
     返回 {"texts": [...], "kinds": [...], "sources": [...], "emotion": "..."}
@@ -637,6 +643,21 @@ def compose(hour=None, facts=None, quotes=None, mood=None, world=None,
         kinds.append(f"topic:{topic}")
         sources.append(line)
 
+    # 0.8) 海面信号：她在海底听见的"外面的热闹"（一天最多一次）
+    if (surface and not unpressured and len(parts) < 2
+            and rng.random() < 0.55):
+        title = (surface.get("title") or "").strip()
+        if title:
+            line = rng.choice([
+                f"刚才听见海面上有人在传：{title}",
+                f"海面上好吵欸，好像都在说「{title}」",
+                f"我从水里探头听到一句：{title}，你听说过吗",
+            ])
+            if _norm(line) not in avoid:
+                parts.append(line)
+                kinds.append("surface")
+                sources.append(line)
+
     # 1) 外面的世界（真实关心）：先占一句的机会
     wl, strong_world = world_lines(world, mood, now=now, rng=rng)
     if unpressured or life_day:
@@ -667,7 +688,10 @@ def compose(hour=None, facts=None, quotes=None, mood=None, world=None,
             kinds.append("quote")
             sources.append(line)
     elif len(parts) < 2 and facts and not (unpressured or life_day) and rng.random() < 0.10:
-        line = rng.choice(FACT_TPL).format(x=rng.choice(facts))
+        f_ = rng.choice(facts)
+        tpls = FACT_TPL_WORK if any(k in f_ for k in ("忙", "累", "项目", "工作", "评审", "加班")) \
+            else FACT_TPL_NEUTRAL
+        line = rng.choice(tpls).format(x=f_)
         if _norm(line) not in avoid:
             parts.append(line)
             kinds.append("fact")

@@ -41,6 +41,7 @@ import people  # noqa: E402
 import push  # noqa: E402
 import siblings  # noqa: E402
 import stickers  # noqa: E402
+import surface  # noqa: E402
 import store  # noqa: E402
 import transcripts  # noqa: E402
 import topic  # noqa: E402
@@ -128,7 +129,7 @@ def _familiar(uid):
 
 
 def build_plan(uid, c=None, w=None, now=None, force_sticker=False, rng=None,
-               dry=0, unpressured=False, life_day=False):
+               dry=0, unpressured=False, life_day=False, surf=None):
     """给某个人拼出这一轮要发什么（不发送）。"""
     c = c or cfg()
     rng = rng or random
@@ -155,7 +156,8 @@ def build_plan(uid, c=None, w=None, now=None, force_sticker=False, rng=None,
                            + transcripts.recent_personal_items(uid, n=6),
                            mood=m, world=w, avoid=used_lines(c), rng=rng,
                            topic=topic.hint(uid), dry=dry,
-                           unpressured=unpressured, life_day=life_day)
+                           unpressured=unpressured, life_day=life_day,
+                           surface=surf)
 
     plan = {"uid": uid, "texts": msg["texts"], "kinds": msg["kinds"],
             "sources": msg["sources"], "emotion": msg["emotion"],
@@ -369,10 +371,11 @@ def _worth_saying(plan):
 
 
 def send_round(uid, dry=False, force_sticker=False, now=None, c=None, w=None,
-               unpressured=False, life_day=False, dry_level=0):
+               unpressured=False, life_day=False, dry_level=0, surf=None):
     c = c or cfg()
     plan = build_plan(uid, c, w=w, now=now, force_sticker=force_sticker,
-                      dry=dry_level, unpressured=unpressured, life_day=life_day)
+                      dry=dry_level, unpressured=unpressured, life_day=life_day,
+                      surf=surf)
     if dry:
         view = dict(plan)
         if view.get("sticker"):
@@ -421,6 +424,8 @@ def tick_user(uid, c, w, now=None):
     eff = effective_quota(st, c, qf)
     win = active_window(uid, c)
     lst = life.shell(uid, now.timestamp() if now else None)
+    if life.sleeping(now):
+        return {"state": "sleep", **brief}
     brief = {"sent": st.get("sent", 0), "quota": st.get("quota"), "eff": eff,
              "window": win, "next_at": st.get("next_at"),
              "dry": lst.get("dry"), "quiet": lst.get("quiet")}
@@ -456,10 +461,13 @@ def tick_user(uid, c, w, now=None):
         return {"state": "wait", **brief}
 
     sea = life.sea_day_due(uid)
+    surf = None
+    if not lst.get("quiet") and 10 <= now.hour <= 22:
+        surf = surface.today_pick()
     try:
         plan = send_round(uid, c=c, w=w, now=now,
                           unpressured=bool(lst.get("quiet")),
-                          life_day=sea, dry_level=int(lst.get("dry") or 0))
+                          life_day=sea, dry_level=int(lst.get("dry") or 0), surf=surf)
     except Exception as e:  # noqa: BLE001
         log(f"这一轮没发出去: {type(e).__name__}: {e}")
         st["next_at"] = time.time() + 600
@@ -473,6 +481,8 @@ def tick_user(uid, c, w, now=None):
 
     if sea:
         life.mark_sea_day(uid)
+    if surf:
+        surface.mark_used()
     st["sent"] = int(st.get("sent", 0)) + 1
     st["last_sent"] = now.strftime("%m-%d %H:%M")
     st["last_plan"] = {"texts": plan["texts"], "mood": plan["mood"],
@@ -632,6 +642,25 @@ def _daily_extras(now):
                 log(f"追了一句（他没说完）：{last['text'][:20]}")
         except Exception as e:  # noqa: BLE001
             log(f"追问失败: {type(e).__name__}: {e}")
+        # 睡醒一句（她也有作息：23:30 睡、7:30 起）
+        try:
+            lst_w = life.shell(uid, now.timestamp())
+            if life.just_woke(now) and not lst_w.get("quiet"):
+                wf = os.path.join(paths.STATE_DIR, "wake.json")
+                wd = load(wf, {}) or {}
+                today = dt.date.fromtimestamp(now.timestamp()).isoformat()
+                if wd.get(uid) != today and random.random() < 0.3:
+                    tok = tok or push.token()
+                    time.sleep(rhythm.reaction_delay())
+                    push.send_text(random.choice([
+                        "唔……我睡醒啦", "早……刚睡醒，尾巴还发麻",
+                        "醒啦醒啦，刚做了个海里的梦"]), tok, uid)
+                    wd[uid] = today
+                    save(wf, wd)
+                    log("她睡醒了，发了一句")
+        except Exception as e:  # noqa: BLE001
+            log(f"睡醒消息失败: {type(e).__name__}: {e}")
+
         # 每周鲸歌（晚 7~11 点，安静模式不唱）
         try:
             lst = life.shell(uid, now.timestamp())
