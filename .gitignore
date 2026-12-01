@@ -29,3 +29,8 @@ __pycache__/
 /mood_request.json
 /workspace/
 /.outbox/
+
+# 文档里的预览图（第三方面子/素材，本地看，不进仓库）
+docs/*.png
+# 临时目录
+tmp/
