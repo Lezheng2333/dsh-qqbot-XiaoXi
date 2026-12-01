@@ -49,7 +49,7 @@ dsh-qqbot XiaoXi/
 ├── library/
 │   ├── whale/             ★ 唯一可发贴纸池（index.json 带情绪+词）
 │   ├── candidate/         待审新图（不会自动发）
-│   └── trash/             旧图归档（可删）
+│   └── trash/             审图时的临时归档（平时为空）
 ├── state/                 运行时状态（心跳、天气缓存、去重、tts 缓存）
 ├── logs/                  daemon.log（自动轮转）+ 语音样本
 ├── backup/                旧代码/旧配置归档（code-v2-*、legacy-state/、plist/）

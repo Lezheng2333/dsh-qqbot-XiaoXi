@@ -92,7 +92,7 @@ python3 people.py name 老王 老王      # 改名 + 称呼
 - `stickers.py pick 撒娇` 按情绪挑；同情绪 4 小时内不重复；挑不到就不发图，绝不外抓；
 - 想继续加图：`stickers.py fetch 6` 用「鲸鱼娘」等关键词只搜到 `library/candidate/`，
   人工看过再 `stickers.py add <图> <情绪>` 才能进池子；
-- 旧的沙雕图全在 `library/trash/`（不会再发出去）；
+- 旧的沙雕图已清理（`library/trash/` 只在审图时临时用，平时是空的）；
 - `stickers.py sheet` 生成审图拼图，`stickers.py curate` 体检池子。
 
 > 素材版权归原作者，仅本地自用（非商业）；仓库里不包含这些图片，只记来源。
