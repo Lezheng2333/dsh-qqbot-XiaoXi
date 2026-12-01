@@ -42,6 +42,7 @@ import push  # noqa: E402
 import siblings  # noqa: E402
 import stickers  # noqa: E402
 import surface  # noqa: E402
+import tuning  # noqa: E402
 import store  # noqa: E402
 import transcripts  # noqa: E402
 import topic  # noqa: E402
@@ -78,6 +79,25 @@ def load(path, default):
 
 def save(path, data):
     paths.save_json(path, data)
+
+
+def _user_cfg(c, uid):
+    """把 tuning.json 里的自调参盖到这一轮的配置上（越界已 clamp）。"""
+    try:
+        ov = tuning.overrides(uid)
+    except Exception:  # noqa: BLE001
+        return c
+    if not ov:
+        return c
+    c2 = dict(c)
+    for k in ("sticker_prob", "voice_prob"):
+        if k in ov:
+            c2[k] = ov[k]
+    if "daily_max" in ov:
+        c2["daily_max"] = max(c2.get("daily_min", 6), int(ov["daily_max"]))
+    if "gap_mult" in ov:
+        c2["gap_mult"] = ov["gap_mult"]
+    return c2
 
 
 def cfg():
@@ -157,7 +177,9 @@ def build_plan(uid, c=None, w=None, now=None, force_sticker=False, rng=None,
                            mood=m, world=w, avoid=used_lines(c), rng=rng,
                            topic=topic.hint(uid), dry=dry,
                            unpressured=unpressured, life_day=life_day,
-                           surface=surf)
+                           surface=surf,
+                           max_chars=tuning.overrides(uid).get("max_chars"),
+                           question_budget=int(tuning.overrides(uid).get("question_budget", 1)))
 
     plan = {"uid": uid, "texts": msg["texts"], "kinds": msg["kinds"],
             "sources": msg["sources"], "emotion": msg["emotion"],
@@ -423,7 +445,9 @@ def tick_user(uid, c, w, now=None):
 
     eff = effective_quota(st, c, qf)
     win = active_window(uid, c)
-    lst = life.shell(uid, now.timestamp() if now else None)
+    c = _user_cfg(c, uid)
+    lst = life.shell(uid, now.timestamp() if now else None,
+                     quiet_after_hours=tuning.overrides(uid).get("quiet_after_hours", 72))
     if life.sleeping(now):
         return {"state": "sleep", **brief}
     brief = {"sent": st.get("sent", 0), "quota": st.get("quota"), "eff": eff,
@@ -487,7 +511,8 @@ def tick_user(uid, c, w, now=None):
     st["last_sent"] = now.strftime("%m-%d %H:%M")
     st["last_plan"] = {"texts": plan["texts"], "mood": plan["mood"],
                        "emotion": plan["emotion"]}
-    gap = int(next_gap_minutes(c, win, eff, gf) * life.gap_factor(lst))
+    gap = int(next_gap_minutes(c, win, eff, gf) * life.gap_factor(lst)
+              * float(c.get("gap_mult", 1.0)))
     st["next_at"] = time.time() + gap * 60
     save(user_state_path(uid), st)
     log(f"下一轮 {gap} 分钟后（额度 {st['sent']}/{eff}，{met['reason']}）")
@@ -642,6 +667,17 @@ def _daily_extras(now):
                 log(f"追了一句（他没说完）：{last['text'][:20]}")
         except Exception as e:  # noqa: BLE001
             log(f"追问失败: {type(e).__name__}: {e}")
+        # 每天一次自省（只调白名单数值，写 learning-*.md）
+        try:
+            lp = os.path.join(paths.USERS_DIR, uid, "journal",
+                              f"learning-{now.strftime('%Y-%m-%d')}.md")
+            if not os.path.exists(lp) and now.hour >= 9:
+                import reflect as reflect_mod
+                reflect_mod.run(uid, days=1)
+                log("做了一次自省，结果写进 learning-*.md")
+        except Exception as e:  # noqa: BLE001
+            log(f"自省失败: {type(e).__name__}: {e}")
+
         # 睡醒一句（她也有作息：23:30 睡、7:30 起）
         try:
             lst_w = life.shell(uid, now.timestamp())

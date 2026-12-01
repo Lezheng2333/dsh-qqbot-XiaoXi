@@ -596,7 +596,8 @@ def emotion_for(mood, kinds=None, texts=None, rng=random):
 
 def compose(hour=None, facts=None, quotes=None, mood=None, world=None,
             avoid=None, rng=None, now=None, topic=None,
-            unpressured=False, life_day=False, dry=0, surface=None):
+            unpressured=False, life_day=False, dry=0, surface=None,
+            max_chars=None, question_budget=1):
     """生成一轮话术。
 
     返回 {"texts": [...], "kinds": [...], "sources": [...], "emotion": "..."}
@@ -732,22 +733,23 @@ def compose(hour=None, facts=None, quotes=None, mood=None, world=None,
             q += rng.choice(TAILS)
         items.append([q, kinds[i] if i < len(kinds) else "", sources[i] if i < len(sources) else q])
 
+    cap = int(max_chars or MAX_CHARS)
     total = 0
     kept = []
     for it in items:
-        if total + len(it[0]) > MAX_CHARS and kept:
+        if total + len(it[0]) > cap and kept:
             break
         kept.append(it)
         total += len(it[0])
 
     # 问句预算：只留第一个问题，后面的问题整条丢掉（她该多说、少问）
-    seen_q = False
+    q_used = 0
     final = []
     for it in kept:
         if _is_question(it[0]):
-            if seen_q:
+            if q_used >= max(1, int(question_budget)):
                 continue
-            seen_q = True
+            q_used += 1
         final.append(it)
     if not final:
         final = kept[:1]

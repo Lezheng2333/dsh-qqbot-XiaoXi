@@ -54,13 +54,13 @@ def dry_level(hours):
     return 0
 
 
-def shell(uid, now=None):
+def shell(uid, now=None, quiet_after_hours=72):
     """一次算齐：沉默多久、干到几级、要不要安静下来。"""
     now = now or time.time()
     h = silent_hours(uid, now)
     d = load(uid)
     d["dry"] = dry_level(h)
-    d["quiet"] = h >= 72          # 连续 3 天没被回 → 安静模式
+    d["quiet"] = h >= float(quiet_after_hours or 72)   # 默认连续 3 天没被回 → 安静模式
     d["silent_hours"] = h
     save(uid, d)
     return d

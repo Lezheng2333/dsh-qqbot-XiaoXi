@@ -33,6 +33,8 @@ dsh-qqbot XiaoXi/
 ├── rhythm.py              打字节奏（3.2 字/秒、走神、气泡间隔）
 ├── world.py               天气 / 节气 / 节日
 ├── surface.py             "海面信号"：B站热门（免登录）+ 安全过滤
+├── tuning.py              自调参白名单（7 个旋钮，上下限+步长+日志）
+├── reflect.py             每日自省：指标 → 规则 → 小步调参 → learning-*.md
 ├── stickers.py            鲸鱼娘贴纸池（pick/fetch/curate）
 ├── tts.py                 语音（按心情换声线，失败回退 say）
 ├── compose.py             自制表情卡（已退役，留作工具）

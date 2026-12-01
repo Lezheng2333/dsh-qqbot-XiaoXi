@@ -134,6 +134,8 @@ python3 people.py name 老王 老王      # 改名 + 称呼
 | 海面信号 | B 站公开热门（免登录），过滤不安全内容，一天最多一句"海面上在传…" | `surface.py` |
 | 一致性圣经 | 外形/口癖/动作/禁用词/五种心情示范，改人设先对一遍 | `persona/bible.md` |
 | 固定声线 | 每心情固定 voice/rate/pitch（去掉抖动），她的声音才稳定 | `tts.py` |
+| 自调参 | 每天自省看回复率/句长/问句/表情，只有 7 个白名单数值可动，上下限+单日最多 2 处 | `tuning.py` · `reflect.py` |
+| 自省日记 | `users/<uid>/journal/learning-YYYY-MM-DD.md`，写清"为什么调了" | `reflect.py` |
 
 ## 三层记忆
 
