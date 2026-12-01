@@ -149,6 +149,8 @@ def tick(uid, now=None, reply_rate=0.5, ignored_streak=0, last_user_ts=0.0,
     if pick and not familiar and pick in ("黏人", "小别扭"):
         pick, why = "开心", why + "（不熟，收着点）"
 
+    if pick and pick != prev and since_min < 25 and pick not in ("困", "担心"):
+        pick, why = None, ""        # 刚变过，先稳住，别每分钟横跳
     if pick:
         st = _set(st, pick, why)
         if pick != prev:

@@ -226,6 +226,15 @@ STORY = [
     "我把喜欢的东西都藏在一个洞里，最上面放着你。",
 ]
 
+# ── 怕干（离开水太久会蔫） ──
+DRY_LINES = [
+    "唔……有点干了，刚才去泡了会儿水",
+    "尾巴尖有点干，蹭蹭你",
+    "水里泡着才舒服呀，一上岸就蔫",
+    "呼……刚才把自己裹在海草里睡了一觉",
+    "今天的海水有点凉，泡完出来打了个喷嚏",
+]
+
 # ── 心情专供（语气跟心情对得上） ──
 MOOD_LINES = {
     "开心": [
@@ -580,7 +589,8 @@ def emotion_for(mood, kinds=None, texts=None, rng=random):
 
 
 def compose(hour=None, facts=None, quotes=None, mood=None, world=None,
-            avoid=None, rng=None, now=None, topic=None):
+            avoid=None, rng=None, now=None, topic=None,
+            unpressured=False, life_day=False, dry=0):
     """生成一轮话术。
 
     返回 {"texts": [...], "kinds": [...], "sources": [...], "emotion": "..."}
@@ -596,6 +606,11 @@ def compose(hour=None, facts=None, quotes=None, mood=None, world=None,
 
     mood_key = (mood or {}).get("mood") if isinstance(mood, dict) else (mood or None)
     weights = dict(SLOT_WEIGHTS[slot])
+    if unpressured:
+        # 安静模式：只发"无压力"的（海里的事 / 晚安 / 天气），不问、不撒娇
+        weights = {"share": 0.55, "story": 0.35, "mood": 0.10}
+    elif life_day:
+        weights = {"share": 0.75, "story": 0.25}
     if mood and isinstance(mood, dict):
         for k, mult in (mood.get("slot_bias") or {}).items():
             if k in weights:
@@ -605,8 +620,17 @@ def compose(hour=None, facts=None, quotes=None, mood=None, world=None,
 
     parts, kinds, sources = [], [], []
 
-    # 0) 顺着正在聊的话题（比随机报时更像在跟人聊天）
+    # 0) 怕干：泡完水回来，先念叨一句（不是每条都说）
+    if dry >= 2 and rng.random() < 0.45:
+        line = _pick(DRY_LINES, avoid, rng)
+        parts.append(line)
+        kinds.append("dry")
+        sources.append(line)
+
+    # 0.5) 顺着正在聊的话题（比随机报时更像在跟人聊天）
     followup = [x for x in (TOPIC_FOLLOWUP.get(topic) or []) if _norm(x) not in avoid]
+    if unpressured:
+        followup = []
     if followup and rng.random() < 0.42:
         line = rng.choice(followup)
         parts.append(line)
@@ -615,6 +639,8 @@ def compose(hour=None, facts=None, quotes=None, mood=None, world=None,
 
     # 1) 外面的世界（真实关心）：先占一句的机会
     wl, strong_world = world_lines(world, mood, now=now, rng=rng)
+    if unpressured or life_day:
+        wl, strong_world = [], False
     wl = [x for x in wl if _norm(x) not in avoid]   # 环境句说过了就别再说
     if parts:                                       # 已经顺着话题说了，就别再塞天气
         wl = []
@@ -631,6 +657,8 @@ def compose(hour=None, facts=None, quotes=None, mood=None, world=None,
         sources.append(line)
 
     # 2) 记性：偶尔把"记得的事"或刚聊过的话织进去
+    if unpressured or life_day:
+        quotes = []
     if len(parts) < 2 and rng.random() < 0.12 and quotes:
         q = rng.choice(quotes)
         line = _quote_line(q, rng)
@@ -638,7 +666,7 @@ def compose(hour=None, facts=None, quotes=None, mood=None, world=None,
             parts.append(line)
             kinds.append("quote")
             sources.append(line)
-    elif len(parts) < 2 and facts and rng.random() < 0.10:
+    elif len(parts) < 2 and facts and not (unpressured or life_day) and rng.random() < 0.10:
         line = rng.choice(FACT_TPL).format(x=rng.choice(facts))
         if _norm(line) not in avoid:
             parts.append(line)
@@ -662,7 +690,7 @@ def compose(hour=None, facts=None, quotes=None, mood=None, world=None,
             sources.append(line)
 
     # 4) 补一句短的（不要连着两句提问）
-    if len(parts) < 2 and rng.random() < 0.42:
+    if len(parts) < 2 and not unpressured and rng.random() < 0.42:
         extra_pool = CARE + COQUETTE + (MOOD_LINES.get(mood_key, []) if mood_key else [])
         extra = _pick(extra_pool, avoid, rng)
         if (not (_is_question(extra) and any(_is_question(p) for p in parts))
@@ -671,24 +699,38 @@ def compose(hour=None, facts=None, quotes=None, mood=None, world=None,
             kinds.append("extra")
             sources.append(extra)
 
-    # 5) 尾巴 + 字数控制
-    texts = []
+    # 5) 尾巴 + 字数控制 + 一轮最多一个问号
+    items = []
+    n = len(parts[:MAX_PARTS])
     for i, p in enumerate(parts[:MAX_PARTS]):
         q = p
-        if i == len(parts[:MAX_PARTS]) - 1 and rng.random() < 0.22:
+        if i == n - 1 and rng.random() < 0.22:
             q += rng.choice(TAILS)
-        texts.append(q)
-    total = 0
-    trimmed = []
-    for t in texts:
-        if total + len(t) > MAX_CHARS and trimmed:
-            break
-        trimmed.append(t)
-        total += len(t)
+        items.append([q, kinds[i] if i < len(kinds) else "", sources[i] if i < len(sources) else q])
 
-    emo = emotion_for(mood, kinds, trimmed, rng)
-    return {"texts": trimmed, "kinds": kinds[:len(trimmed)],
-            "sources": sources[:len(trimmed)], "emotion": emo}
+    total = 0
+    kept = []
+    for it in items:
+        if total + len(it[0]) > MAX_CHARS and kept:
+            break
+        kept.append(it)
+        total += len(it[0])
+
+    # 问句预算：只留第一个问题，后面的问题整条丢掉（她该多说、少问）
+    seen_q = False
+    final = []
+    for it in kept:
+        if _is_question(it[0]):
+            if seen_q:
+                continue
+            seen_q = True
+        final.append(it)
+    if not final:
+        final = kept[:1]
+
+    emo = emotion_for(mood, [f[1] for f in final], [f[0] for f in final], rng)
+    return {"texts": [f[0] for f in final], "kinds": [f[1] for f in final],
+            "sources": [f[2] for f in final], "emotion": emo}
 
 
 if __name__ == "__main__":

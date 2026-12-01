@@ -136,6 +136,13 @@ def bday_of(fact):
     return None
 
 
+KEYED = {"生日": "生日", "MBTI": "MBTI", "学校": "学校", "工作": "工作", "城市": "城市"}
+
+
+def importance_for(label):
+    return 3 if label in ("生日", "MBTI", "学校", "工作", "家人") else 2
+
+
 def _key(fact):
     """粗粒度去重键：生日/MBTI 只看值，其它看前 12 个字。"""
     b = bday_of(fact)
@@ -165,7 +172,8 @@ def scan(uid, since_ts=0, write=False, limit=12):
             known.add(k)
             got.append({"label": label, "fact": fact, "ts": m["ts"]})
             if write:
-                memory.add(fact, uid)
+                memory.add(fact, uid, importance=importance_for(label),
+                           key=KEYED.get(label))
                 added.append(fact)
             if len(got) >= limit:
                 break

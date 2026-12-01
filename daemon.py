@@ -28,12 +28,15 @@ sys.path.insert(0, ROOT)
 
 import engagement  # noqa: E402
 import facts  # noqa: E402
+import familiarity  # noqa: E402
 import journal  # noqa: E402
+import life  # noqa: E402
 import memory  # noqa: E402
 import messages  # noqa: E402
 import mood  # noqa: E402
 import notes  # noqa: E402
 import paths  # noqa: E402
+import rhythm  # noqa: E402
 import people  # noqa: E402
 import push  # noqa: E402
 import siblings  # noqa: E402
@@ -124,7 +127,8 @@ def _familiar(uid):
     return len(transcripts.user_messages(uid=uid)) >= cfg().get("familiar_after_messages", 15)
 
 
-def build_plan(uid, c=None, w=None, now=None, force_sticker=False, rng=None):
+def build_plan(uid, c=None, w=None, now=None, force_sticker=False, rng=None,
+               dry=0, unpressured=False, life_day=False):
     """给某个人拼出这一轮要发什么（不发送）。"""
     c = c or cfg()
     rng = rng or random
@@ -140,11 +144,18 @@ def build_plan(uid, c=None, w=None, now=None, force_sticker=False, rng=None):
                   last_user_ts=last_user, recent_texts=recent,
                   familiar=familiar, rand=rng)
     m = dict(m, slot_bias=mood.bias_for(uid, m, familiar))
+    try:
+        sb = dict(m.get("slot_bias") or {})
+        sb["coquette"] = sb.get("coquette", 0) * familiarity.coquette_factor(uid)
+        m["slot_bias"] = sb
+    except Exception:  # noqa: BLE001
+        pass
 
     msg = messages.compose(now=now, facts=memory.facts(uid, 6), quotes=memory.quotes(uid, 6)
                            + transcripts.recent_personal_items(uid, n=6),
                            mood=m, world=w, avoid=used_lines(c), rng=rng,
-                           topic=topic.hint(uid))
+                           topic=topic.hint(uid), dry=dry,
+                           unpressured=unpressured, life_day=life_day)
 
     plan = {"uid": uid, "texts": msg["texts"], "kinds": msg["kinds"],
             "sources": msg["sources"], "emotion": msg["emotion"],
@@ -167,7 +178,13 @@ def build_plan(uid, c=None, w=None, now=None, force_sticker=False, rng=None):
 
 def _attach_sticker(plan, c, rng=None):
     """只发鲸鱼娘系可爱图（池子在 library/whale，审过才进）。挑不到就不发。"""
-    chosen = stickers.pick(plan["emotion"], text=" ".join(plan["texts"]))
+    cap = int(c.get("sticker_daily_max", 6))
+    if _sticker_count_today() >= cap:
+        plan["sticker"] = None
+        log(f"今天已经发了 {cap} 张表情，这轮不发图")
+        return plan
+    chosen = stickers.pick(plan["emotion"], text=" ".join(plan["texts"]),
+                           min_gap_min=int(c.get("sticker_cooldown_min", 1440)))
     if not chosen:
         plan["sticker"] = None
         log("表情池里没有合适的图，这一轮不发图")
@@ -183,30 +200,29 @@ def _typing_seconds(texts):
 
 
 def deliver(plan, c=None, tok=None):
+    """真发出去。节奏按 rhythm.py：先愣一下、打字、气泡之间停、偶尔走神。"""
     c = c or cfg()
     uid = plan.get("uid")
     tok = tok or push.token()
+
+    delay = rhythm.reaction_delay()
+    time.sleep(delay)
     if c["typing"]:
-        push.typing(_typing_seconds(plan["texts"]), tok, uid)
-        time.sleep(random.uniform(1.2, 2.6))
+        sec = rhythm.typing_seconds("".join(plan["texts"]))
+        push.typing(int(sec), tok, uid)
+        time.sleep(sec * 0.9)
     for i, part in enumerate(plan["texts"]):
         if i:
-            time.sleep(random.uniform(1.8, 4.5))
+            time.sleep(rhythm.between_bubbles())
         push.send_text(part, tok, uid)
 
     sticker = plan.get("sticker")
     if sticker and sticker.get("path"):
-        time.sleep(random.uniform(1.0, 2.2))
+        time.sleep(rhythm.media_delay())
         try:
             push.send_image(sticker["path"], tok, uid)
             stickers.mark_sent(sticker["path"])
-            if sticker.get("source") == "composed":
-                f = os.path.join(paths.STATE_DIR, "composed_day.json")
-                d = load(f, {}) or {}
-                if d.get("day") != dt.date.today().isoformat():
-                    d = {"day": dt.date.today().isoformat(), "n": 0}
-                d["n"] = int(d.get("n", 0)) + 1
-                save(f, d)
+            _bump_sticker_day()
         except Exception as e:  # noqa: BLE001
             log(f"表情发送失败（文字已发）: {type(e).__name__}: {e}")
 
@@ -214,7 +230,7 @@ def deliver(plan, c=None, tok=None):
     if voice:
         path = tts.speak(voice["text"], mood=plan["mood"])
         if path:
-            time.sleep(0.8)
+            time.sleep(rhythm.media_delay())
             try:
                 push.send_voice(path, tok, uid)
             except Exception as e:  # noqa: BLE001
@@ -222,6 +238,25 @@ def deliver(plan, c=None, tok=None):
         else:
             log("语音合成失败，跳过这一条语音")
     return True
+
+
+def _sticker_day_file():
+    return os.path.join(paths.STATE_DIR, "sticker_day.json")
+
+
+def _sticker_count_today():
+    d = load(_sticker_day_file(), {}) or {}
+    if d.get("day") != dt.date.today().isoformat():
+        return 0
+    return int(d.get("n", 0))
+
+
+def _bump_sticker_day():
+    d = load(_sticker_day_file(), {}) or {}
+    if d.get("day") != dt.date.today().isoformat():
+        d = {"day": dt.date.today().isoformat(), "n": 0}
+    d["n"] = int(d.get("n", 0)) + 1
+    save(_sticker_day_file(), d)
 
 
 def _finish_round(plan, c):
@@ -322,9 +357,22 @@ def proactive_users():
     return [uid for uid, rec in people.profiles().items() if rec.get("proactive")]
 
 
-def send_round(uid, dry=False, force_sticker=False, now=None, c=None, w=None):
+def _worth_saying(plan):
+    """这一轮值不值得开口。全是天气/泛泛关心、又没有新鲜事，就别硬发。"""
+    kinds = [str(k) for k in (plan.get("kinds") or [])]
+    good = any(k.startswith(("share", "story", "mood", "topic", "quote", "fact"))
+               for k in kinds)
+    if good:
+        return True
+    # 只有天气 + 泛泛关心：七成概率闭嘴
+    return random.random() < 0.3
+
+
+def send_round(uid, dry=False, force_sticker=False, now=None, c=None, w=None,
+               unpressured=False, life_day=False, dry_level=0):
     c = c or cfg()
-    plan = build_plan(uid, c, w=w, now=now, force_sticker=force_sticker)
+    plan = build_plan(uid, c, w=w, now=now, force_sticker=force_sticker,
+                      dry=dry_level, unpressured=unpressured, life_day=life_day)
     if dry:
         view = dict(plan)
         if view.get("sticker"):
@@ -333,6 +381,9 @@ def send_round(uid, dry=False, force_sticker=False, now=None, c=None, w=None):
         return plan
     if not plan["texts"]:
         log("这一轮没攒出话，跳过")
+        return None
+    if not dry and not force_sticker and not _worth_saying(plan):
+        log(f"这一轮没什么值得说的，跳过（{plan.get('kinds')}）")
         return None
     if plan.get("sticker"):
         _attach_sticker(plan, c)
@@ -369,9 +420,14 @@ def tick_user(uid, c, w, now=None):
 
     eff = effective_quota(st, c, qf)
     win = active_window(uid, c)
+    lst = life.shell(uid, now.timestamp() if now else None)
     brief = {"sent": st.get("sent", 0), "quota": st.get("quota"), "eff": eff,
-             "window": win, "next_at": st.get("next_at")}
+             "window": win, "next_at": st.get("next_at"),
+             "dry": lst.get("dry"), "quiet": lst.get("quiet")}
 
+    if lst.get("quiet"):
+        eff = max(1, int(eff * 0.5))     # 安静模式：一天最多隔天一条
+        brief["eff"] = eff
     if st.get("sent", 0) >= eff:
         return {"state": "skip", **brief}
     if not _in_window(now, win):
@@ -399,8 +455,11 @@ def tick_user(uid, c, w, now=None):
         save(user_state_path(uid), st)
         return {"state": "wait", **brief}
 
+    sea = life.sea_day_due(uid)
     try:
-        plan = send_round(uid, c=c, w=w, now=now)
+        plan = send_round(uid, c=c, w=w, now=now,
+                          unpressured=bool(lst.get("quiet")),
+                          life_day=sea, dry_level=int(lst.get("dry") or 0))
     except Exception as e:  # noqa: BLE001
         log(f"这一轮没发出去: {type(e).__name__}: {e}")
         st["next_at"] = time.time() + 600
@@ -412,11 +471,13 @@ def tick_user(uid, c, w, now=None):
         save(user_state_path(uid), st)
         return {"state": "wait", **brief}
 
+    if sea:
+        life.mark_sea_day(uid)
     st["sent"] = int(st.get("sent", 0)) + 1
     st["last_sent"] = now.strftime("%m-%d %H:%M")
     st["last_plan"] = {"texts": plan["texts"], "mood": plan["mood"],
                        "emotion": plan["emotion"]}
-    gap = next_gap_minutes(c, win, eff, gf)
+    gap = int(next_gap_minutes(c, win, eff, gf) * life.gap_factor(lst))
     st["next_at"] = time.time() + gap * 60
     save(user_state_path(uid), st)
     log(f"下一轮 {gap} 分钟后（额度 {st['sent']}/{eff}，{met['reason']}）")
@@ -521,6 +582,77 @@ def doctor():
 
 # ────────────────────────── 主循环 ──────────────────────────
 
+FOLLOWUP_TEXT = ["然后呢？", "嗯？后来呢", "你刚才是不是还没说完呀", "我等着呢"]
+UNFINISHED = ("然后", "那个", "就是说", "所以", "我跟你讲", "诶", "那…", "...", "…", "，", ",")
+
+
+def _followup_due(uid, now):
+    """他上一句像是没说完（"然后…""那个…"），她隔几分钟轻轻催一句。"""
+    msgs = transcripts.user_messages(uid=uid)
+    if not msgs:
+        return None
+    last = msgs[-1]
+    if (now - last["ts"]) < 5 * 60 or (now - last["ts"]) > 15 * 60:
+        return None
+    text = (last["text"] or "").strip()
+    if len(text) < 6 or not text.endswith(UNFINISHED):
+        return None
+    hers = transcripts.assistant_messages(uid=uid)
+    if not hers or hers[-1]["ts"] < last["ts"]:
+        return None                      # 她还没回过，别催
+    f = load(os.path.join(paths.STATE_DIR, "followup.json"), {}) or {}
+    if f.get(uid) == last["ts"]:
+        return None                      # 同一句只催一次
+    return last
+
+
+def _daily_extras(now):
+    """每个用户：熟悉度一天一涨；顺手检查"话没说完"和"每周鲸歌"。"""
+    f = load(os.path.join(paths.STATE_DIR, "followup.json"), {}) or {}
+    songf = os.path.join(paths.STATE_DIR, "song.json")
+    songs = load(songf, {}) or {}
+    tok = None
+    for uid in people.profiles():
+        try:
+            last_u = transcripts.last_user_ts(uid)
+            today = dt.date.fromtimestamp(now.timestamp())
+            if last_u and dt.date.fromtimestamp(last_u) == today:
+                familiarity.review(uid, now.timestamp())   # 今天真聊过才算一次
+        except Exception:  # noqa: BLE001
+            pass
+        # 追问
+        try:
+            last = _followup_due(uid, now.timestamp())
+            if last:
+                tok = tok or push.token()
+                time.sleep(rhythm.reaction_delay())
+                push.send_text(random.choice(FOLLOWUP_TEXT), tok, uid)
+                f[uid] = last["ts"]
+                save(os.path.join(paths.STATE_DIR, "followup.json"), f)
+                log(f"追了一句（他没说完）：{last['text'][:20]}")
+        except Exception as e:  # noqa: BLE001
+            log(f"追问失败: {type(e).__name__}: {e}")
+        # 每周鲸歌（晚 7~11 点，安静模式不唱）
+        try:
+            lst = life.shell(uid, now.timestamp())
+            if lst.get("quiet"):
+                continue
+            if now.hour in (19, 20, 21, 22) and (now.timestamp() - songs.get(uid, 0)) > 7 * 86400:
+                line = "唔——呜呜——……"
+                path = tts.speak(line, mood="黏人")
+                if path:
+                    tok = tok or push.token()
+                    time.sleep(rhythm.reaction_delay())
+                    push.send_text(random.choice(["给你哼一段鲸歌", "听，海里的摇篮曲"]), tok, uid)
+                    time.sleep(rhythm.between_bubbles())
+                    push.send_voice(path, tok, uid)
+                    songs[uid] = now.timestamp()
+                    save(songf, songs)
+                    log("唱了一段鲸歌")
+        except Exception as e:  # noqa: BLE001
+            log(f"鲸歌失败: {type(e).__name__}: {e}")
+
+
 def loop():
     log(f"小汐守护进程启动 v{VERSION}（core={paths.CORE}，zstd={transcripts.zstd_bin() or '缺'}）")
     try:
@@ -553,6 +685,8 @@ def loop():
 
             if queue_flush(c):
                 store.heartbeat(queue_flushed=time.time())
+
+            _daily_extras(now)
 
             # 话题 + 日记：所有聊过的人都更新（不只是会主动冒泡的）
             for uid in people.profiles():

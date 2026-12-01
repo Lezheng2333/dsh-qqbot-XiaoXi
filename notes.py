@@ -224,6 +224,14 @@ def render(uid, n=3, now=None, with_world=True):
 
     # ① 正在聊什么（话题延续的关键）
     lb = topic_mod.label(uid)
+    if lb and lb.get("stale"):
+        days = (lb.get("anchor_hours") or 0) / 24
+        seg = f"【他有一阵子没说话了】{days:.0f} 天前你们聊的是「{lb['topic']}」"
+        if lb.get("last_line"):
+            seg += f"，他最后一句是「{lb['last_line']}」"
+        lines.append(seg)
+        lines.append("别追问他为什么不回；正常接话就好。")
+        lb = None
     if lb and lb.get("topic"):
         age = lb.get("anchor_hours") or 0
         when = f"{age:.1f} 小时前" if age >= 1 else f"{max(1, int(age * 60))} 分钟前"
@@ -263,7 +271,10 @@ def render(uid, n=3, now=None, with_world=True):
 
     # ④ 他这个人
     import memory as memory_mod
-    facts = memory_mod.facts(uid, 5)
+    try:
+        facts = [x["text"] for x in memory_mod.recall(uid)]
+    except Exception:  # noqa: BLE001
+        facts = memory_mod.facts(uid, 5)
     if facts:
         lines.append("你记得他的事：" + "；".join(facts))
     quotes = transcripts.recent_personal_items(uid, n=2)
@@ -272,6 +283,21 @@ def render(uid, n=3, now=None, with_world=True):
 
     m = mood_mod.snapshot(uid)
     lines.append(f"你此刻对他的心情：{m['mood']}（强度 {m['intensity']}）—— {m['tone']}")
+
+    try:
+        import familiarity as fam_mod
+        import life as life_mod
+        ft = fam_mod.tier(uid)
+        lst = life_mod.shell(uid)
+        bits = [f"熟悉度：{ft['name']}（可以叫他「{ft['address']}」）"]
+        if lst.get("dry"):
+            bits.append({1: "有点蔫，想泡水", 2: "挺干的，说话带点懒",
+                         3: "很干，安静了一天"}.get(int(lst["dry"]), "有点蔫"))
+        if lst.get("quiet"):
+            bits.append("他好几天没回，你在安静模式：只发不催的（海里的事、晚安）")
+        lines.append("；".join(bits))
+    except Exception:  # noqa: BLE001
+        pass
 
     if with_world:
         try:

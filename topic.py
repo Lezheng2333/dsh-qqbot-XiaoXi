@@ -144,14 +144,16 @@ def label(uid):
     if not topic:
         return None
     anchor = st.get("anchor") or {}
-    age_min = (time.time() - (st.get("last_ts") or 0)) / 60
+    anchor_ts = anchor.get("ts") or st.get("last_msg_ts") or st.get("last_ts") or 0
+    age_min = (time.time() - anchor_ts) / 60
     text = anchor.get("text")
     # 锚点要跟话题对得上才拿出来（"正在聊天气"配"捡到什么了"会很别扭）
     if text and not any(w in text for w in LEXICON.get(topic, [])):
         text = None
     return {"topic": topic, "anchor": text, "last_line": anchor.get("text"),
             "anchor_hours": round(age_min / 60, 1),
-            "turns": st.get("turns", 0), "fresh": age_min < 6 * 60}
+            "turns": st.get("turns", 0),
+            "fresh": age_min < 6 * 60, "stale": age_min > 12 * 60}
 
 
 def hint(uid):
