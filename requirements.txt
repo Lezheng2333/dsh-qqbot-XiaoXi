@@ -1,0 +1,5 @@
+# 小汐只需要两个第三方包；其余全是标准库。
+# 装在跑 daemon 的那个 Python 里（通常就是 DSH 运行时）：
+#   python3 -m pip install -r requirements.txt
+Pillow>=10.0
+edge-tts>=7.0

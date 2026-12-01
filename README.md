@@ -135,6 +135,10 @@ python3 people.py name 老王 老王      # 改名 + 称呼
 | 一致性圣经 | 外形/口癖/动作/禁用词/五种心情示范，改人设先对一遍 | `persona/bible.md` |
 | 固定声线 | 每心情固定 voice/rate/pitch（去掉抖动），她的声音才稳定 | `tts.py` |
 | 自调参 | 每天自省看回复率/句长/问句/表情，只有 7 个白名单数值可动，上下限+单日最多 2 处 | `tuning.py` · `reflect.py` |
+| 她的相册 | 你发的图在插件 24 小时清理前复制到 `users/<uid>/photos/`，recall 里带路径，她以后还能真看一眼 | `photos.py` |
+| 今日计划 | 每天定 3 件海里的事（早/午/晚），当天主动消息都围着它说，不再每条随机 | `dayplan.py` |
+| 每日备份 | `users/` 每天打包到 `backup/daily/`，留 7 天（不进仓库） | `backup.py` |
+| 依赖清单 | `requirements.txt`（Pillow + edge-tts），`bootstrap.py` 会检查版本、缺了自动装 | `requirements.txt` |
 | 自省日记 | `users/<uid>/journal/learning-YYYY-MM-DD.md`，写清"为什么调了" | `reflect.py` |
 
 ## 三层记忆

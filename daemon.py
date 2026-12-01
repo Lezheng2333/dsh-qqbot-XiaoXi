@@ -43,6 +43,8 @@ import siblings  # noqa: E402
 import stickers  # noqa: E402
 import surface  # noqa: E402
 import tuning  # noqa: E402
+import photos  # noqa: E402
+import dayplan  # noqa: E402
 import store  # noqa: E402
 import transcripts  # noqa: E402
 import topic  # noqa: E402
@@ -149,7 +151,7 @@ def _familiar(uid):
 
 
 def build_plan(uid, c=None, w=None, now=None, force_sticker=False, rng=None,
-               dry=0, unpressured=False, life_day=False, surf=None):
+               dry=0, unpressured=False, life_day=False, surf=None, plan_item=None):
     """给某个人拼出这一轮要发什么（不发送）。"""
     c = c or cfg()
     rng = rng or random
@@ -179,7 +181,8 @@ def build_plan(uid, c=None, w=None, now=None, force_sticker=False, rng=None,
                            unpressured=unpressured, life_day=life_day,
                            surface=surf,
                            max_chars=tuning.overrides(uid).get("max_chars"),
-                           question_budget=int(tuning.overrides(uid).get("question_budget", 1)))
+                           question_budget=int(tuning.overrides(uid).get("question_budget", 1)),
+                           plan_item=plan_item)
 
     plan = {"uid": uid, "texts": msg["texts"], "kinds": msg["kinds"],
             "sources": msg["sources"], "emotion": msg["emotion"],
@@ -393,11 +396,11 @@ def _worth_saying(plan):
 
 
 def send_round(uid, dry=False, force_sticker=False, now=None, c=None, w=None,
-               unpressured=False, life_day=False, dry_level=0, surf=None):
+               unpressured=False, life_day=False, dry_level=0, surf=None, plan_item=None):
     c = c or cfg()
     plan = build_plan(uid, c, w=w, now=now, force_sticker=force_sticker,
                       dry=dry_level, unpressured=unpressured, life_day=life_day,
-                      surf=surf)
+                      surf=surf, plan_item=plan_item)
     if dry:
         view = dict(plan)
         if view.get("sticker"):
@@ -488,10 +491,12 @@ def tick_user(uid, c, w, now=None):
     surf = None
     if not lst.get("quiet") and 10 <= now.hour <= 22:
         surf = surface.today_pick()
+    plan_item = dayplan.current(uid, now)
     try:
         plan = send_round(uid, c=c, w=w, now=now,
                           unpressured=bool(lst.get("quiet")),
-                          life_day=sea, dry_level=int(lst.get("dry") or 0), surf=surf)
+                          life_day=sea, dry_level=int(lst.get("dry") or 0),
+                          surf=surf, plan_item=plan_item)
     except Exception as e:  # noqa: BLE001
         log(f"这一轮没发出去: {type(e).__name__}: {e}")
         st["next_at"] = time.time() + 600
@@ -507,6 +512,8 @@ def tick_user(uid, c, w, now=None):
         life.mark_sea_day(uid)
     if surf:
         surface.mark_used()
+    if plan_item:
+        dayplan.done(uid, dayplan.slot_now(now))
     st["sent"] = int(st.get("sent", 0)) + 1
     st["last_sent"] = now.strftime("%m-%d %H:%M")
     st["last_plan"] = {"texts": plan["texts"], "mood": plan["mood"],
@@ -667,6 +674,16 @@ def _daily_extras(now):
                 log(f"追了一句（他没说完）：{last['text'][:20]}")
         except Exception as e:  # noqa: BLE001
             log(f"追问失败: {type(e).__name__}: {e}")
+        # 每天备份一次 users/（记忆是不可再生的）
+        try:
+            if now.hour >= 4:
+                import backup as backup_mod
+                got = backup_mod.daily()
+                if got:
+                    log(f"备份记忆 → {os.path.basename(got)}")
+        except Exception as e:  # noqa: BLE001
+            log(f"备份失败: {type(e).__name__}: {e}")
+
         # 每天一次自省（只调白名单数值，写 learning-*.md）
         try:
             lp = os.path.join(paths.USERS_DIR, uid, "journal",
@@ -752,6 +769,12 @@ def loop():
                 store.heartbeat(queue_flushed=time.time())
 
             _daily_extras(now)
+            for _uid in people.profiles():
+                try:
+                    photos.ingest(_uid)
+                    dayplan.ensure(_uid, now)
+                except Exception as e:  # noqa: BLE001
+                    log(f"相册/今日计划失败: {type(e).__name__}: {e}")
 
             # 话题 + 日记：所有聊过的人都更新（不只是会主动冒泡的）
             for uid in people.profiles():

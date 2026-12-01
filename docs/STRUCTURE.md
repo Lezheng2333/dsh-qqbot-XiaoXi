@@ -33,6 +33,9 @@ dsh-qqbot XiaoXi/
 ├── rhythm.py              打字节奏（3.2 字/秒、走神、气泡间隔）
 ├── world.py               天气 / 节气 / 节日
 ├── surface.py             "海面信号"：B站热门（免登录）+ 安全过滤
+├── photos.py              她的相册（把收到的图从 24h 临时目录救出来）
+├── dayplan.py             今日计划（早/午/晚各一件事，当天统一口径）
+├── backup.py              每日备份 users/（留 7 天）
 ├── tuning.py              自调参白名单（7 个旋钮，上下限+步长+日志）
 ├── reflect.py             每日自省：指标 → 规则 → 小步调参 → learning-*.md
 ├── stickers.py            鲸鱼娘贴纸池（pick/fetch/curate）

@@ -310,5 +310,26 @@ def render(uid, n=3, now=None, with_world=True):
     if relation != "owner":
         lines.append("他对你来说是" + ("还没那么熟" if len(msgs) < 15 else "挺熟的人")
                      + "：话别太黏，先问一句再往下聊。")
+    # 他发过的图（真留着的那几张）+ 她今天的安排
+    try:
+        import photos as photos_mod
+        pics = photos_mod.recent(uid, 3)
+        if pics:
+            lines.append("【他给你发过的图】（想看得用 read_image 打开本地路径）")
+            for it in pics:
+                when = dt.datetime.fromtimestamp(it["at"]).strftime("%m-%d %H:%M")
+                said = f"，他说「{it['said']}」" if it.get("said") else ""
+                lines.append(f"- {when} {it['path']}{said}")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import dayplan as dp_mod
+        plan = dp_mod.summary(uid)
+        if plan:
+            lines.append("【你今天本来打算】" + "；".join(f"{k}：{v}" for k, v in plan.items())
+                         + "（聊到「今天干嘛了」就照这个说，别编新的）")
+    except Exception:  # noqa: BLE001
+        pass
+
     lines.append("想看别人：python3 people.py show 名字；拨心情：python3 recall.py --mood 开心")
     return "\n".join(lines)

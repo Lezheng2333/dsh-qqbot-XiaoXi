@@ -597,7 +597,7 @@ def emotion_for(mood, kinds=None, texts=None, rng=random):
 def compose(hour=None, facts=None, quotes=None, mood=None, world=None,
             avoid=None, rng=None, now=None, topic=None,
             unpressured=False, life_day=False, dry=0, surface=None,
-            max_chars=None, question_budget=1):
+            max_chars=None, question_budget=1, plan_item=None):
     """生成一轮话术。
 
     返回 {"texts": [...], "kinds": [...], "sources": [...], "emotion": "..."}
@@ -643,6 +643,15 @@ def compose(hour=None, facts=None, quotes=None, mood=None, world=None,
         parts.append(line)
         kinds.append(f"topic:{topic}")
         sources.append(line)
+
+    # 0.7) 今天她自己的事（同一天的主动消息都围着这个说，像个过下来的一天）
+    if plan_item and not unpressured and len(parts) < 2 and rng.random() < 0.55:
+        tail = rng.choice(["，刚回来", "，水还凉凉的", "，有点累了但很开心", ""])
+        line = plan_item + tail
+        if _norm(line) not in avoid:
+            parts.append(line)
+            kinds.append("plan")
+            sources.append(line)
 
     # 0.8) 海面信号：她在海底听见的"外面的热闹"（一天最多一次）
     if (surface and not unpressured and len(parts) < 2

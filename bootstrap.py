@@ -59,12 +59,29 @@ PLIST_TMPL = """<?xml version="1.0" encoding="UTF-8"?>
 """
 
 
+def install_deps():
+    """缺依赖就照 requirements.txt 装（装进当前解释器）。"""
+    req = os.path.join(paths.CORE, "requirements.txt")
+    if not os.path.isfile(req):
+        return "没有 requirements.txt"
+    try:
+        import subprocess
+        r = subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-r", req],
+                           capture_output=True, text=True, timeout=300)
+        if r.returncode != 0:
+            return f"安装失败：{(r.stderr or '').strip()[:160]}"
+        return "已安装"
+    except Exception as e:  # noqa: BLE001
+        return f"安装失败：{type(e).__name__}: {e}"
+
+
 def check_env():
     out = {"core": paths.CORE, "python": sys.executable, "问题": []}
     for mod, name in (("PIL", "Pillow"), ("edge_tts", "edge-tts")):
         try:
-            __import__(mod)
-            out[name] = "有"
+            mod_obj = __import__(mod)
+            ver = getattr(mod_obj, "__version__", "")
+            out[name] = f"有 {ver}".strip()
         except Exception:  # noqa: BLE001
             out[name] = "缺"
             out["问题"].append(name)
