@@ -267,5 +267,3 @@ def session_uid_map():
     return merged
 
 
-def dsh_available():
-    return os.path.isdir(SESSIONS_ROOT) and os.path.isfile(MODEL_PREFS)

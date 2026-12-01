@@ -175,6 +175,11 @@ def sync_config():
 def install(owner=None, load_launchd=True, do_bridge=True):
     report = {"core": paths.CORE}
     paths.ensure_dirs()
+    env = check_env()
+    if env.get("问题") and ("Pillow" in env["问题"] or "edge-tts" in env["问题"]):
+        report["装依赖"] = install_deps()
+        env = check_env()
+    report["依赖"] = {k: env.get(k) for k in ("Pillow", "edge-tts")}
     report["owner"] = (ensure_owner(owner) or {}).get("name") or "没登记（找不到 openid）"
     report["config"] = sync_config()
     report["persona"] = apply_persona.apply()

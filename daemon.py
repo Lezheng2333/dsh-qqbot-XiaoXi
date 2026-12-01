@@ -61,10 +61,8 @@ DEFAULTS = {
     "daily_min": 6, "daily_max": 10,
     "gap_min": 40, "gap_max": 150,
     "window_mode": "auto", "fallback_window": [8, 24],
-    "sticker_prob": 0.5, "split_prob": 0.3, "typing": True, "voice_prob": 0.08,
-    "voice_name": "Flo (中文（中国大陆）)",
+    "sticker_prob": 0.5, "typing": True, "voice_prob": 0.08,
     "quiet_after_user_min": 20,
-    "composed_prob": 0.0, "composed_daily_max": 0,
     "dedup_days": 7, "same_day_cooldown_min": 6, "sticker_cooldown_min": 300,
     "quota_floor": 3, "quota_cap": 14, "gap_floor": 20, "gap_cap": 240,
     "familiar_after_messages": 15,
@@ -221,9 +219,6 @@ def _attach_sticker(plan, c, rng=None):
 
 
 # ────────────────────────── 发送 ──────────────────────────
-
-def _typing_seconds(texts):
-    return max(3, min(9, 2 + sum(len(t) for t in texts) // 8))
 
 
 def deliver(plan, c=None, tok=None):

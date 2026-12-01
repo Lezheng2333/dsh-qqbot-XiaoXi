@@ -36,7 +36,7 @@ QQ bot XiaoXi core/
 │       └── state.json       他这条线的额度/下次时间
 ├── AGENTS.md           工作区说明书（DSH 每次会话自动注入；bootstrap 生成）
 ├── workspace/          旧工作目录（兼容老会话）与写信箱
-├── library/            表情图库（composed/ 是自制卡）
+├── library/            表情图库（whale/ 是唯一可发池）
 ├── media/              QQ 收到的图/歌（缓存，可删）
 ├── logs/               daemon.log（自动轮转）、语音样本
 ├── state/              全局运行时：心跳、天气缓存、图库标签、去重记录
@@ -46,7 +46,7 @@ QQ bot XiaoXi core/
 ├── siblings.py         同一 QQ 里别的机器人说了什么（避免把别人的话认成自己的）
 ├── journal.py          日记（每天一页，跨天记忆）
 ├── memory.py notes.py mood.py engagement.py people.py recall.py
-├── messages.py stickers.py compose.py tts.py world.py transcripts.py store.py
+├── messages.py stickers.py tts.py world.py transcripts.py store.py
 └── selftest.py         全链路自测（假发送，不碰真实数据）
 ```
 
@@ -240,7 +240,6 @@ touch PAUSE                         # 暂停主动消息（全局）；rm PAUSE 
 |---|---|
 | 全部 .py | 代码本身就是她的能力 |
 | `persona/` | 人设真身（`{CORE}` 占位符，不含本机路径） |
-| `library/composed/` | 她自己画的情绪卡（自制，安全） |
 | `README.md` `config.json` | 说明与参数（无 openid、无密钥、无绝对路径） |
 
 | 不进仓库（`.gitignore`） | 为什么 |

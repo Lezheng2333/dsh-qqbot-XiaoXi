@@ -40,7 +40,6 @@ dsh-qqbot XiaoXi/
 ├── reflect.py             每日自省：指标 → 规则 → 小步调参 → learning-*.md
 ├── stickers.py            鲸鱼娘贴纸池（pick/fetch/curate）
 ├── tts.py                 语音（按心情换声线，失败回退 say）
-├── compose.py             自制表情卡（已退役，留作工具）
 ├── siblings.py            同一 QQ 里其他机器人的记录（已停用，留档）
 ├── recall.py              聊天里的"回忆"（她要跑的命令行）
 │
